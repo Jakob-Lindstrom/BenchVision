@@ -365,7 +365,11 @@ def test_system_reboot_endpoint_and_ui(monkeypatch, tmp_path: Path) -> None:
             if sudoers_installed["ok"]:
                 return types.SimpleNamespace(
                     returncode=0,
-                    stdout="    (ALL : ALL) ALL\n    (root) NOPASSWD: /usr/bin/systemctl enable benchvision.service, /usr/bin/systemctl reboot\n",
+                    stdout=(
+                        "    (ALL : ALL) ALL\n"
+                        "    (root) NOPASSWD: /usr/bin/systemctl enable benchvision.service,\n"
+                        "        /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block reboot -i\n"
+                    ),
                     stderr="",
                 )
             # Mimics older /etc/sudoers.d/benchvision without reboot rule (sudo -n -l exits 0!)

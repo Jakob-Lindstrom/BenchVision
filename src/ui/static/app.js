@@ -4625,31 +4625,52 @@ function startRebootReconnectPolling() {
   const poll = async () => {
     const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
     const statusEl = document.getElementById('reboot-reconnect-status');
+    const svcBanner = document.getElementById('service-status-banner');
+    const btn = document.getElementById('btn-reboot-pi');
     if (statusEl) {
       statusEl.textContent = sawOffline
         ? `Pi is restarting (${elapsedSec}s elapsed) — waiting for BenchVision to come back online...`
         : `Shutting down services (${elapsedSec}s elapsed) — waiting for Pi reboot...`;
     }
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 2500);
+    const timer = setTimeout(() => ctrl.abort(), 2200);
     try {
       const resp = await fetch('/api/health', { cache: 'no-store', signal: ctrl.signal });
       clearTimeout(timer);
-      if (resp.ok && (sawOffline || elapsedSec >= 15)) {
-        window.location.reload();
-        return;
+      if (resp.ok) {
+        if (sawOffline) {
+          window.location.reload();
+          return;
+        }
+      } else {
+        sawOffline = true;
       }
     } catch (_) {
       clearTimeout(timer);
       sawOffline = true;
     }
+    if (!sawOffline && elapsedSec >= 35) {
+      if (btn) btn.disabled = false;
+      if (svcBanner) {
+        svcBanner.style.display = 'block';
+        svcBanner.className = 'banner danger';
+        svcBanner.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+            <span>Raspberry Pi did not go offline within 35s — the reboot command did not execute. Click Reboot Raspberry Pi again to re-authorize.</span>
+            <button type="button" style="padding:0.2rem 0.55rem; font-size:0.75rem;" onclick="dismissServiceBanner()">Dismiss</button>
+          </div>
+        `;
+      }
+      return;
+    }
     if (elapsedSec < 180) {
-      setTimeout(poll, 3000);
+      setTimeout(poll, 2500);
     } else if (statusEl) {
+      if (btn) btn.disabled = false;
       statusEl.textContent = 'Timed out waiting for reboot. Refresh manually once the Raspberry Pi is ready.';
     }
   };
-  setTimeout(poll, 10000);
+  setTimeout(poll, 4000);
 }
 
 async function rebootRaspberryPi(sudoPassword = null) {

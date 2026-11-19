@@ -533,7 +533,9 @@ def _build_sudoers_rules(user_name: str, systemctl_bin: str) -> str:
         cmds.append(f"{bin_path} daemon-reload")
         cmds.append(f"{bin_path} reboot")
         cmds.append(f"{bin_path} reboot -i")
-    for rb in ("/sbin/reboot", "/usr/sbin/reboot"):
+        cmds.append(f"{bin_path} --no-block reboot")
+        cmds.append(f"{bin_path} --no-block reboot -i")
+    for rb in ("/sbin/reboot", "/usr/sbin/reboot", "/sbin/shutdown -r now", "/usr/sbin/shutdown -r now"):
         if rb not in cmds:
             cmds.append(rb)
     return f"{user_name} ALL=(root) NOPASSWD: {', '.join(cmds)}\n"
@@ -547,9 +549,15 @@ def _has_passwordless_reboot_permission() -> bool:
         return False
     if check_res.returncode != 0:
         return False
+    in_nopasswd = False
     for line in (check_res.stdout or "").splitlines():
-        if "NOPASSWD" in line and (
-            "reboot" in line or "NOPASSWD: ALL" in line or "NOPASSWD:ALL" in line
+        stripped = line.strip()
+        if "NOPASSWD" in stripped:
+            in_nopasswd = True
+        elif stripped.startswith("("):
+            in_nopasswd = False
+        if in_nopasswd and (
+            "reboot" in stripped or ": ALL" in stripped or ":ALL" in stripped
         ):
             return True
     return False
@@ -779,11 +787,20 @@ def reboot_raspberry_pi(
                     ),
                 }
 
+        shutdown_bin = shutil.which("shutdown") or "/sbin/shutdown"
         subprocess.Popen(
             [
                 "bash",
                 "-c",
-                f"sleep 1.0 && (sudo -n {systemctl_bin} reboot -i || sudo -n {systemctl_bin} reboot || sudo -n {reboot_bin})",
+                (
+                    f"sleep 1.0 && ("
+                    f"sudo -n {systemctl_bin} --no-block reboot -i || "
+                    f"sudo -n {systemctl_bin} reboot -i || "
+                    f"sudo -n {systemctl_bin} reboot || "
+                    f"sudo -n {reboot_bin} || "
+                    f"sudo -n {shutdown_bin} -r now"
+                    f")"
+                ),
             ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
